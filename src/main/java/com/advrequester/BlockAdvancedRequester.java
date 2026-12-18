@@ -18,8 +18,6 @@ import net.minecraft.world.World;
 public class BlockAdvancedRequester extends BlockContainer {
 
     @SideOnly(Side.CLIENT)
-    private IIcon iconSide;
-    @SideOnly(Side.CLIENT)
     private IIcon iconFrontOffline;
     @SideOnly(Side.CLIENT)
     private IIcon iconFrontIdle;
@@ -29,6 +27,17 @@ public class BlockAdvancedRequester extends BlockContainer {
     private IIcon iconFrontExporting;
     @SideOnly(Side.CLIENT)
     private IIcon iconFrontError;
+
+    @SideOnly(Side.CLIENT)
+    private IIcon iconSideOffline;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconSideIdle;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconSideCrafting;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconSideExporting;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconSideError;
 
     public BlockAdvancedRequester() {
         super(Material.field_151573_f); // Material.iron
@@ -77,19 +86,24 @@ public class BlockAdvancedRequester extends BlockContainer {
     @Override
     @SideOnly(Side.CLIENT)
     public void func_149651_a(IIconRegister reg) {
-        this.iconSide           = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester");
         this.iconFrontOffline   = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_front");
         this.iconFrontIdle      = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_idle");
         this.iconFrontCrafting  = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_crafting");
         this.iconFrontExporting = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_exporting");
         this.iconFrontError     = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_error");
+
+        this.iconSideOffline    = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_side_offline");
+        this.iconSideIdle       = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_side_idle");
+        this.iconSideCrafting   = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_side_crafting");
+        this.iconSideExporting  = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_side_exporting");
+        this.iconSideError      = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_side_error");
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon func_149691_a(int side, int meta) {
         int front = (meta < 2 || meta > 5) ? 3 : meta;
-        return (side == front) ? this.iconFrontIdle : this.iconSide;
+        return (side == front) ? this.iconFrontIdle : this.iconSideIdle;
     }
 
     @Override
@@ -97,20 +111,28 @@ public class BlockAdvancedRequester extends BlockContainer {
     public IIcon func_149673_e(IBlockAccess world, int x, int y, int z, int side) {
         int meta = world.func_72805_g(x, y, z);
         int front = (meta < 2 || meta > 5) ? 3 : meta;
-        if (side == front) {
-            TileEntity te = world.func_147438_o(x, y, z);
-            if (te instanceof TileAdvancedRequester) {
-                switch (((TileAdvancedRequester) te).getVisualState()) {
-                    case TileAdvancedRequester.VISUAL_IDLE:      return this.iconFrontIdle;
-                    case TileAdvancedRequester.VISUAL_CRAFTING:  return this.iconFrontCrafting;
-                    case TileAdvancedRequester.VISUAL_EXPORTING: return this.iconFrontExporting;
-                    case TileAdvancedRequester.VISUAL_ERROR:     return this.iconFrontError;
-                    case TileAdvancedRequester.VISUAL_OFFLINE:
-                    default:                                     return this.iconFrontOffline;
-                }
-            }
-            return this.iconFrontOffline;
+        int state = TileAdvancedRequester.VISUAL_OFFLINE;
+        TileEntity te = world.func_147438_o(x, y, z);
+        if (te instanceof TileAdvancedRequester) {
+            state = ((TileAdvancedRequester) te).getVisualState();
         }
-        return this.iconSide;
+        if (side == front) {
+            switch (state) {
+                case TileAdvancedRequester.VISUAL_IDLE:      return this.iconFrontIdle;
+                case TileAdvancedRequester.VISUAL_CRAFTING:  return this.iconFrontCrafting;
+                case TileAdvancedRequester.VISUAL_EXPORTING: return this.iconFrontExporting;
+                case TileAdvancedRequester.VISUAL_ERROR:     return this.iconFrontError;
+                case TileAdvancedRequester.VISUAL_OFFLINE:
+                default:                                     return this.iconFrontOffline;
+            }
+        }
+        switch (state) {
+            case TileAdvancedRequester.VISUAL_IDLE:      return this.iconSideIdle;
+            case TileAdvancedRequester.VISUAL_CRAFTING:  return this.iconSideCrafting;
+            case TileAdvancedRequester.VISUAL_EXPORTING: return this.iconSideExporting;
+            case TileAdvancedRequester.VISUAL_ERROR:     return this.iconSideError;
+            case TileAdvancedRequester.VISUAL_OFFLINE:
+            default:                                     return this.iconSideOffline;
+        }
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.2
+- Fixed per-row status bar coloring (`FCGuiLineField.setColor` using `ae2fc` `FCGuiColors`) and added 1:1 `ae2fc` status hover tooltips (including Shift-expanded state legend).
+- Extended 5-state animated window textures to all 6 faces (`advanced_requester_side_offline/idle/crafting/exporting/error.png` + `.mcmeta`).
+
 ## v1.3.1
 - Fixed black background box inside quantity/batch `FCGuiTextField` inputs by calling `setEnableBackgroundDrawing(false)` (`func_146185_a(false)`) and `setMaxStringLength(16)` matching `ae2fc` `GuiLevelMaintainer`.
 

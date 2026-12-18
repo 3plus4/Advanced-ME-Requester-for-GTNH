@@ -6,9 +6,14 @@ import appeng.client.gui.slots.VirtualMEPhantomSlot;
 import com.glodblock.github.client.gui.FCGuiLineField;
 import com.glodblock.github.client.gui.FCGuiTextField;
 import com.glodblock.github.client.gui.GuiFCImgButton;
+import com.glodblock.github.util.FCGuiColors;
+import com.glodblock.github.util.NameConst;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.util.StatCollector;
 import org.lwjgl.input.Keyboard;
@@ -137,7 +142,7 @@ public class GuiAdvancedRequester extends AEBaseGui {
             enableBtns[row].setVisibility(hasItem && e.enabled);
             disableBtns[row].setVisibility(hasItem && !e.enabled);
             submitBtns[row].setVisibility(hasItem);
-            statusLines[row].setBorder(getStateColor(e));
+            statusLines[row].setColor(getStateColor(e));
         }
         if (prevButton != null) prevButton.field_146124_l = currentPage > 0;
         if (nextButton != null) nextButton.field_146124_l = currentPage < TileAdvancedRequester.PAGES - 1;
@@ -264,18 +269,68 @@ public class GuiAdvancedRequester extends AEBaseGui {
         int pw = this.field_146289_q.func_78256_a(pageStr);
         this.field_146289_q.func_78276_b(pageStr, 145 - pw / 2, 6, 0x404040);
         this.field_146289_q.func_78276_b(StatCollector.func_74838_a("container.inventory"), 8, 118, 0x404040);
+
+        int relX = mouseX - this.field_147003_i;
+        int relY = mouseY - this.field_147009_r;
+        if (relX >= 47 && relX <= 167) {
+            for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
+                int barY = 33 + row * 19;
+                if (relY >= barY && relY <= barY + 5) {
+                    int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
+                    String tooltip = buildStatusTooltip(tile.entries[slot]);
+                    int wrapW = (int) Math.floor(this.field_146999_f * 0.8D);
+                    drawTooltip(relX, relY, this.field_146289_q.func_78280_d(tooltip, wrapW));
+                    break;
+                }
+            }
+        }
+    }
+
+    private static String buildStatusTooltip(TileAdvancedRequester.RequestEntry e) {
+        List<String> lines = new ArrayList<String>();
+        lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.title") + "\n");
+        LevelState st = (e == null || e.stack == null || !e.enabled) ? LevelState.None : e.state;
+        String stateKey;
+        switch (st) {
+            case Idle:      stateKey = "ae2fc.tooltip.level_maintainer.idle"; break;
+            case Craft:     stateKey = "ae2fc.tooltip.level_maintainer.link"; break;
+            case Export:    stateKey = "ae2fc.tooltip.level_maintainer.export"; break;
+            case Error:     stateKey = "ae2fc.tooltip.level_maintainer.error"; break;
+            case NotFound:  stateKey = "ae2fc.tooltip.level_maintainer.not_found"; break;
+            case CantCraft: stateKey = "ae2fc.tooltip.level_maintainer.cant_craft"; break;
+            default:        stateKey = "ae2fc.tooltip.level_maintainer.none"; break;
+        }
+        lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.current") + " " + NameConst.i18n(stateKey));
+        lines.add("");
+        if (GuiScreen.func_146272_n()) {
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.idle"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.idle_desc") + "\n");
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.link"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.link_desc") + "\n");
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.export"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.export_desc") + "\n");
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.error"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.error_desc") + "\n");
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.not_found"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.not_found_desc") + "\n");
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.cant_craft"));
+            lines.add(NameConst.i18n("ae2fc.tooltip.level_maintainer.cant_craft_desc"));
+        } else {
+            lines.add(NameConst.i18n("ae2fc.tooltip.shift_for_more"));
+        }
+        return String.join("\n", lines);
     }
 
     private static int getStateColor(TileAdvancedRequester.RequestEntry e) {
-        if (e.stack == null || !e.enabled) return 0xFF888888;
+        if (e == null || e.stack == null || !e.enabled) return FCGuiColors.stateNone.getColor();
         switch (e.state) {
-            case Idle:      return 0xFF55FF55;
-            case Craft:     return 0xFF55AAFF;
-            case Export:    return 0xFFFFFF55;
+            case Idle:      return FCGuiColors.stateIdle.getColor();
+            case Craft:     return FCGuiColors.stateCraft.getColor();
+            case Export:    return FCGuiColors.stateExport.getColor();
             case Error:
             case CantCraft:
-            case NotFound:  return 0xFFFF5555;
-            default:        return 0xFF888888;
+            case NotFound:  return FCGuiColors.stateError.getColor();
+            default:        return FCGuiColors.stateNone.getColor();
         }
     }
 

@@ -14,4 +14,5 @@ public class GuiScreen extends Gui {
     protected void func_73864_a(int mx, int my, int btn) {}
     protected void func_73869_a(char c, int key) {}
     protected void func_146283_a(List lines, int x, int y) {}
+    public static boolean func_146272_n() { return false; }
 }

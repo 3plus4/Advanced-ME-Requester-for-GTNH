@@ -34,7 +34,7 @@ Write-Host "Compiling mod sources ($($srcFiles.Count) files)..."
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Copy-Item -Recurse -Force "$root\src\main\resources\*" $clsOut
-$jarOut = "$root\build\advanced-me-requester-1.3.1.jar"
+$jarOut = "$root\build\advanced-me-requester-1.3.2.jar"
 if (Test-Path $jarOut) { Remove-Item -Force $jarOut }
 & jar cf $jarOut -C $clsOut .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
