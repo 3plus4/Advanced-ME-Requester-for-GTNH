@@ -59,6 +59,12 @@ public class TileAdvancedRequester extends AENetworkTile
     public static final int ROWS_PER_PAGE = 5;
     public static final int REQ_COUNT = PAGES * ROWS_PER_PAGE; // 50 slots
 
+    public static final int VISUAL_OFFLINE   = 0;
+    public static final int VISUAL_IDLE      = 1;
+    public static final int VISUAL_CRAFTING  = 2;
+    public static final int VISUAL_EXPORTING = 3;
+    public static final int VISUAL_ERROR     = 4;
+
     public static class RequestEntry {
         public IAEStack<?> stack;
         public long quantity = 0L;
@@ -90,6 +96,7 @@ public class TileAdvancedRequester extends AENetworkTile
     private final BaseActionSource actionSource = new MachineSource(this);
     private int firstRequest = 0;
     private boolean isPowered = false;
+    private int visualState = VISUAL_OFFLINE;
 
     public TileAdvancedRequester() {
         for (int i = 0; i < REQ_COUNT; i++) {
@@ -145,6 +152,7 @@ public class TileAdvancedRequester extends AENetworkTile
         if (rawStack == null) {
             e.clear();
             saveChanges();
+            refreshVisualState();
             return;
         }
 
@@ -158,6 +166,7 @@ public class TileAdvancedRequester extends AENetworkTile
         if (target == null) {
             e.clear();
             saveChanges();
+            refreshVisualState();
             return;
         }
 
@@ -183,6 +192,7 @@ public class TileAdvancedRequester extends AENetworkTile
             e.state = LevelState.Idle;
         }
         saveChanges();
+        refreshVisualState();
     }
 
     public void syncInventoryDisplayAmounts() {
@@ -216,6 +226,7 @@ public class TileAdvancedRequester extends AENetworkTile
                     entries[idx].activeLink = null;
                     entries[idx].state = LevelState.Idle;
                 }
+                refreshVisualState();
             }
             return leftover;
         } catch (GridAccessException e) {
@@ -232,6 +243,7 @@ public class TileAdvancedRequester extends AENetworkTile
                 entries[idx].state = entries[idx].enabled ? LevelState.Idle : LevelState.None;
             }
             saveChanges();
+            refreshVisualState();
         }
     }
 
@@ -393,11 +405,14 @@ public class TileAdvancedRequester extends AENetworkTile
                 entries[planIndex].state = LevelState.Craft;
                 firstRequest = (firstRequest + 1) % REQ_COUNT;
             } else {
+                refreshVisualState();
                 return TickRateModulation.IDLE;
             }
         } catch (GridAccessException ignored) {
+            refreshVisualState();
             return TickRateModulation.SAME;
         }
+        refreshVisualState();
         return TickRateModulation.SAME;
     }
 
@@ -440,6 +455,7 @@ public class TileAdvancedRequester extends AENetworkTile
             e.state = LevelState.Idle;
         }
         saveChanges();
+        refreshVisualState();
     }
 
     @TileEvent(TileEventType.WORLD_NBT_WRITE)
@@ -501,13 +517,16 @@ public class TileAdvancedRequester extends AENetworkTile
     @TileEvent(TileEventType.NETWORK_WRITE)
     public void writeToStream_AdvReq(ByteBuf buf) {
         buf.writeBoolean(this.isPowered);
+        buf.writeByte(this.visualState);
     }
 
     @TileEvent(TileEventType.NETWORK_READ)
     public boolean readFromStream_AdvReq(ByteBuf buf) {
-        boolean old = this.isPowered;
+        boolean oldP = this.isPowered;
+        int oldS = this.visualState;
         this.isPowered = buf.readBoolean();
-        return old != this.isPowered;
+        this.visualState = buf.readByte();
+        return oldP != this.isPowered || oldS != this.visualState;
     }
 
     @MENetworkEventSubscribe
@@ -522,10 +541,49 @@ public class TileAdvancedRequester extends AENetworkTile
 
     private void updatePowerState() {
         boolean now = getProxy().isPowered() && getProxy().isActive();
-        if (now != this.isPowered) {
+        int nextState = computeVisualState(now);
+        if (now != this.isPowered || nextState != this.visualState) {
             this.isPowered = now;
+            this.visualState = nextState;
             markForUpdate();
         }
+    }
+
+    private void refreshVisualState() {
+        int nextState = computeVisualState(this.isPowered);
+        if (nextState != this.visualState) {
+            this.visualState = nextState;
+            if (this.field_145850_b != null && !this.field_145850_b.field_72995_K) {
+                markForUpdate();
+            }
+        }
+    }
+
+    public int computeVisualState(boolean powered) {
+        if (!powered) {
+            return VISUAL_OFFLINE;
+        }
+        boolean hasCraft = false;
+        boolean hasExport = false;
+        for (int i = 0; i < REQ_COUNT; i++) {
+            RequestEntry e = entries[i];
+            if (e == null || e.stack == null || !e.enabled) continue;
+            if (e.state == LevelState.Error || e.state == LevelState.CantCraft || e.state == LevelState.NotFound) {
+                return VISUAL_ERROR;
+            }
+            if (e.state == LevelState.Export) {
+                hasExport = true;
+            } else if (e.state == LevelState.Craft || e.activeLink != null || e.pendingJob != null) {
+                hasCraft = true;
+            }
+        }
+        if (hasExport) return VISUAL_EXPORTING;
+        if (hasCraft) return VISUAL_CRAFTING;
+        return VISUAL_IDLE;
+    }
+
+    public int getVisualState() {
+        return this.visualState;
     }
 
     @Override

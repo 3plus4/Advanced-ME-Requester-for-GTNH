@@ -20,9 +20,15 @@ public class BlockAdvancedRequester extends BlockContainer {
     @SideOnly(Side.CLIENT)
     private IIcon iconSide;
     @SideOnly(Side.CLIENT)
-    private IIcon iconFront;
+    private IIcon iconFrontOffline;
     @SideOnly(Side.CLIENT)
-    private IIcon iconActive;
+    private IIcon iconFrontIdle;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconFrontCrafting;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconFrontExporting;
+    @SideOnly(Side.CLIENT)
+    private IIcon iconFrontError;
 
     public BlockAdvancedRequester() {
         super(Material.field_151573_f); // Material.iron
@@ -71,16 +77,19 @@ public class BlockAdvancedRequester extends BlockContainer {
     @Override
     @SideOnly(Side.CLIENT)
     public void func_149651_a(IIconRegister reg) {
-        this.iconSide = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester");
-        this.iconFront = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_front");
-        this.iconActive = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_active");
+        this.iconSide           = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester");
+        this.iconFrontOffline   = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_front");
+        this.iconFrontIdle      = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_idle");
+        this.iconFrontCrafting  = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_crafting");
+        this.iconFrontExporting = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_exporting");
+        this.iconFrontError     = reg.func_94245_a(AdvancedRequesterMod.MODID + ":advanced_requester_error");
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public IIcon func_149691_a(int side, int meta) {
         int front = (meta < 2 || meta > 5) ? 3 : meta;
-        return (side == front) ? this.iconFront : this.iconSide;
+        return (side == front) ? this.iconFrontIdle : this.iconSide;
     }
 
     @Override
@@ -90,10 +99,17 @@ public class BlockAdvancedRequester extends BlockContainer {
         int front = (meta < 2 || meta > 5) ? 3 : meta;
         if (side == front) {
             TileEntity te = world.func_147438_o(x, y, z);
-            if (te instanceof TileAdvancedRequester && ((TileAdvancedRequester) te).isActive()) {
-                return this.iconActive;
+            if (te instanceof TileAdvancedRequester) {
+                switch (((TileAdvancedRequester) te).getVisualState()) {
+                    case TileAdvancedRequester.VISUAL_IDLE:      return this.iconFrontIdle;
+                    case TileAdvancedRequester.VISUAL_CRAFTING:  return this.iconFrontCrafting;
+                    case TileAdvancedRequester.VISUAL_EXPORTING: return this.iconFrontExporting;
+                    case TileAdvancedRequester.VISUAL_ERROR:     return this.iconFrontError;
+                    case TileAdvancedRequester.VISUAL_OFFLINE:
+                    default:                                     return this.iconFrontOffline;
+                }
             }
-            return this.iconFront;
+            return this.iconFrontOffline;
         }
         return this.iconSide;
     }

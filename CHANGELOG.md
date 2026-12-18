@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.0
+- Added 5 distinct animated central-window block textures (`.png` sprite strips + `.png.mcmeta`) reflecting real-time operating states:
+  - **Offline** (`advanced_requester_front.png`): dark screen with slow breathing red standby LED.
+  - **Idle** (`advanced_requester_idle.png`): calm cyan-mint breathing core when online & stocked.
+  - **Crafting** (`advanced_requester_crafting.png`): electric blue-cyan animated data bars + rising scanline while crafting/requesting.
+  - **Exporting** (`advanced_requester_exporting.png`): golden-amber upward scrolling chevron while exporting to ME.
+  - **Error** (`advanced_requester_error.png`): pulsing red alert border + `!` icon on `Error` / `CantCraft` / `NotFound`.
+- Added automatic state priority aggregation (`Offline` / `Error > Exporting > Crafting > Idle`) and delta-only `ByteBuf` network sync in `TileAdvancedRequester`, triggering immediate client render updates via `BlockAdvancedRequester.getIcon`.
+
 ## v1.2.1
 - Fixed `NoSuchMethodError: it.unimi.dsi.fastutil.ints.Int2ObjectMap.int2ObjectEntrySet()Ljava/util/Set;` crash when marking fluids/items in virtual phantom slots by removing faulty `fastutil` & `lwjgl` compile stubs and linking directly against real GTNH `it.unimi.dsi-fastutil-8.5.18.jar` and `lwjgl3ify-3.0.42.jar`.
 - Upgraded NBT serialization/sync in `TileAdvancedRequester` and `PacketAdvancedRequester` to use AE2 `IAEStack.writeToNBTGeneric` / `IAEStack.fromNBTGeneric` (supporting Items, Fluids, Essentia, and all AE2 stack types, with backward-compatible fallback).
