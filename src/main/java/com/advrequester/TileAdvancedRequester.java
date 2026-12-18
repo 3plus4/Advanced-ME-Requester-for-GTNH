@@ -23,6 +23,7 @@ import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.storage.IMEMonitor;
+import appeng.api.storage.StorageName;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
@@ -30,25 +31,22 @@ import appeng.me.GridAccessException;
 import appeng.tile.TileEvent;
 import appeng.tile.events.TileEventType;
 import appeng.tile.grid.AENetworkTile;
+import appeng.tile.inventory.IAEStackInventory;
+import appeng.tile.inventory.IIAEStackInventory;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
-import com.glodblock.github.common.item.ItemFluidDrop;
 import com.google.common.collect.ImmutableSet;
 import io.netty.buffer.ByteBuf;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Future;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
-import net.minecraftforge.fluids.FluidContainerRegistry;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.IFluidContainerItem;
 
 public class TileAdvancedRequester extends AENetworkTile
-        implements IGridTickable, ICraftingRequester, IPowerChannelState, ILevelViewable {
+        implements IIAEStackInventory, IGridTickable, ICraftingRequester, IPowerChannelState, ILevelViewable {
 
     public static final int PAGES = 10;
     public static final int ROWS_PER_PAGE = 5;
@@ -83,16 +81,80 @@ public class TileAdvancedRequester extends AENetworkTile
     }
 
     public final RequestEntry[] entries = new RequestEntry[REQ_COUNT];
+    private final IAEStackInventory aeInventory;
     private final BaseActionSource actionSource = new MachineSource(this);
     private int cursor = 0;
     private boolean isPowered = false;
+    private boolean syncingInventory = false;
 
     public TileAdvancedRequester() {
         for (int i = 0; i < REQ_COUNT; i++) {
             entries[i] = new RequestEntry();
         }
+        this.aeInventory = new IAEStackInventory(this, REQ_COUNT, StorageName.NONE);
         getProxy().setIdlePowerUsage(4.0D);
         getProxy().setFlags(GridFlags.REQUIRE_CHANNEL);
+    }
+
+    public IAEStackInventory getAEStackInventory() {
+        return this.aeInventory;
+    }
+
+    @Override
+    public IAEStackInventory getAEInventoryByName(StorageName name) {
+        return this.aeInventory;
+    }
+
+    @Override
+    public void saveAEStackInv() {
+        if (syncingInventory) return;
+        for (int i = 0; i < REQ_COUNT; i++) {
+            IAEStack<?> invStack = aeInventory.getAEStackInSlot(i);
+            RequestEntry e = entries[i];
+            if (invStack == null) {
+                if (e.stack != null) {
+                    e.clear();
+                }
+            } else {
+                boolean changed = (e.stack == null || !e.stack.equals(invStack));
+                if (changed) {
+                    if (e.pendingJob != null) {
+                        e.pendingJob.cancel(true);
+                        e.pendingJob = null;
+                    }
+                    if (e.activeLink != null) {
+                        e.activeLink.cancel();
+                        e.activeLink = null;
+                    }
+                    e.stack = invStack.copy();
+                    e.stack.setStackSize(1L);
+                    if (e.quantity <= 0L) e.quantity = invStack.getStackSize() > 0L ? invStack.getStackSize() : 1L;
+                    if (e.batchSize <= 0L) e.batchSize = 1L;
+                    e.enabled = true;
+                    e.state = LevelState.Idle;
+                }
+            }
+        }
+        syncInventoryDisplayAmounts();
+        saveChanges();
+    }
+
+    public void syncInventoryDisplayAmounts() {
+        syncingInventory = true;
+        try {
+            for (int i = 0; i < REQ_COUNT; i++) {
+                RequestEntry e = entries[i];
+                if (e.stack == null) {
+                    aeInventory.putAEStackInSlot(i, null);
+                } else {
+                    IAEStack<?> disp = e.stack.copy();
+                    disp.setStackSize(Math.max(0L, e.quantity));
+                    aeInventory.putAEStackInSlot(i, disp);
+                }
+            }
+        } finally {
+            syncingInventory = false;
+        }
     }
 
     @Override
@@ -109,9 +171,7 @@ public class TileAdvancedRequester extends AENetworkTile
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
     public IAEStack<?> injectCraftedItems(ICraftingLink link, IAEStack<?> items, Actionable mode) {
-        if (items == null) {
-            return null;
-        }
+        if (items == null) return null;
         int idx = findIndexByLink(link);
         try {
             IStorageGrid storage = getProxy().getStorage();
@@ -152,9 +212,7 @@ public class TileAdvancedRequester extends AENetworkTile
     private int findIndexByLink(ICraftingLink link) {
         if (link == null) return -1;
         for (int i = 0; i < REQ_COUNT; i++) {
-            if (entries[i].activeLink == link) {
-                return i;
-            }
+            if (entries[i].activeLink == link) return i;
         }
         return -1;
     }
@@ -183,9 +241,7 @@ public class TileAdvancedRequester extends AENetworkTile
                 int idx = (cursor + step) % REQ_COUNT;
                 RequestEntry e = entries[idx];
                 if (e.stack == null || !e.enabled || e.quantity <= 0 || e.batchSize <= 0) {
-                    if (e.state != LevelState.None) {
-                        e.state = LevelState.None;
-                    }
+                    if (e.state != LevelState.None) e.state = LevelState.None;
                     continue;
                 }
                 anyActive = true;
@@ -261,53 +317,10 @@ public class TileAdvancedRequester extends AENetworkTile
         return anyActive ? TickRateModulation.SAME : TickRateModulation.SLOWER;
     }
 
-    public void setSlotFromItemStack(int idx, ItemStack is, boolean asFluid) {
-        if (idx < 0 || idx >= REQ_COUNT) return;
-        RequestEntry e = entries[idx];
-        if (is == null) {
-            e.clear();
-            saveChanges();
-            return;
-        }
-        IAEStack<?> target = null;
-        if (ItemFluidDrop.isFluidStack(is)) {
-            FluidStack fs = ItemFluidDrop.getFluidStack(is);
-            if (fs != null) {
-                target = AEApi.instance().storage().createFluidStack(fs);
-            }
-        } else if (asFluid) {
-            FluidStack fs = FluidContainerRegistry.getFluidForFilledItem(is);
-            if (fs == null && is.func_77973_b() instanceof IFluidContainerItem) {
-                fs = ((IFluidContainerItem) is.func_77973_b()).getFluid(is);
-            }
-            if (fs != null) {
-                target = AEApi.instance().storage().createFluidStack(fs);
-            }
-        }
-        if (target == null) {
-            ItemStack copy = is.func_77946_l();
-            copy.field_77994_a = 1;
-            target = AEApi.instance().storage().createItemStack(copy);
-        }
-        if (e.pendingJob != null) {
-            e.pendingJob.cancel(true);
-            e.pendingJob = null;
-        }
-        if (e.activeLink != null) {
-            e.activeLink.cancel();
-            e.activeLink = null;
-        }
-        e.stack = target;
-        if (e.quantity <= 0) e.quantity = 64L;
-        if (e.batchSize <= 0) e.batchSize = 1L;
-        e.enabled = true;
-        e.state = LevelState.Idle;
-        saveChanges();
-    }
-
     public void setQuantity(int idx, long qty) {
         if (idx < 0 || idx >= REQ_COUNT) return;
         entries[idx].quantity = Math.max(0L, qty);
+        syncInventoryDisplayAmounts();
         saveChanges();
     }
 
@@ -317,10 +330,10 @@ public class TileAdvancedRequester extends AENetworkTile
         saveChanges();
     }
 
-    public void toggleEnabled(int idx) {
+    public void setEnabled(int idx, boolean enabled) {
         if (idx < 0 || idx >= REQ_COUNT) return;
         RequestEntry e = entries[idx];
-        e.enabled = !e.enabled;
+        e.enabled = enabled;
         if (!e.enabled) {
             if (e.pendingJob != null) {
                 e.pendingJob.cancel(true);
@@ -330,12 +343,6 @@ public class TileAdvancedRequester extends AENetworkTile
         } else if (e.stack != null) {
             e.state = LevelState.Idle;
         }
-        saveChanges();
-    }
-
-    public void clearSlot(int idx) {
-        if (idx < 0 || idx >= REQ_COUNT) return;
-        entries[idx].clear();
         saveChanges();
     }
 
@@ -371,6 +378,7 @@ public class TileAdvancedRequester extends AENetworkTile
             entries[i] = new RequestEntry();
         }
         NBTTagList list = tag.func_150295_c("AdvRequests", 10);
+        LevelState[] vals = LevelState.values();
         for (int i = 0; i < list.func_74745_c(); i++) {
             NBTTagCompound c = list.func_150305_b(i);
             int slot = c.func_74762_e("Slot");
@@ -383,12 +391,12 @@ public class TileAdvancedRequester extends AENetworkTile
             e.batchSize = Math.max(1L, c.func_74763_f("Batch"));
             e.enabled = c.func_74767_n("Enabled");
             int so = c.func_74762_e("State");
-            LevelState[] vals = LevelState.values();
             e.state = (so >= 0 && so < vals.length) ? vals[so] : LevelState.None;
             if (c.func_74764_b("Link")) {
                 e.activeLink = AEApi.instance().storage().loadCraftingLink(c.func_74775_l("Link"), this);
             }
         }
+        syncInventoryDisplayAmounts();
     }
 
     @TileEvent(TileEventType.NETWORK_WRITE)

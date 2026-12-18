@@ -10,18 +10,15 @@ import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 
 public class PacketAdvancedRequester {
 
-    public static final int ACT_SET_STACK = 0;
-    public static final int ACT_SET_QTY   = 1;
-    public static final int ACT_SET_BATCH = 2;
-    public static final int ACT_TOGGLE    = 3;
-    public static final int ACT_CLEAR     = 4;
+    public static final int ACT_SET_QTY     = 1;
+    public static final int ACT_SET_BATCH   = 2;
+    public static final int ACT_SET_ENABLED = 3;
 
     public static class ActionMessage implements IMessage {
         public int x, y, z;
@@ -29,11 +26,10 @@ public class PacketAdvancedRequester {
         public int slot;
         public long value;
         public boolean flag;
-        public ItemStack stack;
 
         public ActionMessage() {}
 
-        public ActionMessage(TileAdvancedRequester te, int action, int slot, long value, boolean flag, ItemStack stack) {
+        public ActionMessage(TileAdvancedRequester te, int action, int slot, long value, boolean flag) {
             this.x = te.field_145851_c;
             this.y = te.field_145848_d;
             this.z = te.field_145849_e;
@@ -41,7 +37,6 @@ public class PacketAdvancedRequester {
             this.slot = slot;
             this.value = value;
             this.flag = flag;
-            this.stack = stack;
         }
 
         @Override
@@ -53,9 +48,6 @@ public class PacketAdvancedRequester {
             slot = buf.readShort();
             value = buf.readLong();
             flag = buf.readBoolean();
-            if (buf.readBoolean()) {
-                stack = ByteBufUtils.readItemStack(buf);
-            }
         }
 
         @Override
@@ -67,10 +59,6 @@ public class PacketAdvancedRequester {
             buf.writeShort(slot);
             buf.writeLong(value);
             buf.writeBoolean(flag);
-            buf.writeBoolean(stack != null);
-            if (stack != null) {
-                ByteBufUtils.writeItemStack(buf, stack);
-            }
         }
     }
 
@@ -83,20 +71,14 @@ public class PacketAdvancedRequester {
             if (!(te instanceof TileAdvancedRequester)) return null;
             TileAdvancedRequester req = (TileAdvancedRequester) te;
             switch (msg.action) {
-                case ACT_SET_STACK:
-                    req.setSlotFromItemStack(msg.slot, msg.stack, msg.flag);
-                    break;
                 case ACT_SET_QTY:
                     req.setQuantity(msg.slot, msg.value);
                     break;
                 case ACT_SET_BATCH:
                     req.setBatchSize(msg.slot, msg.value);
                     break;
-                case ACT_TOGGLE:
-                    req.toggleEnabled(msg.slot);
-                    break;
-                case ACT_CLEAR:
-                    req.clearSlot(msg.slot);
+                case ACT_SET_ENABLED:
+                    req.setEnabled(msg.slot, msg.flag);
                     break;
                 default:
                     break;
@@ -167,6 +149,7 @@ public class PacketAdvancedRequester {
                     int so = c.func_74762_e("State");
                     e.state = (so >= 0 && so < states.length) ? states[so] : LevelState.None;
                 }
+                req.syncInventoryDisplayAmounts();
                 if (mc.field_71462_r instanceof GuiAdvancedRequester) {
                     ((GuiAdvancedRequester) mc.field_71462_r).refreshFromTile();
                 }

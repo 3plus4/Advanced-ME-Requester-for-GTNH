@@ -1,48 +1,47 @@
 package com.advrequester;
 
-import appeng.api.storage.data.IAEFluidStack;
-import appeng.api.storage.data.IAEItemStack;
-import appeng.api.storage.data.IAEStack;
-import com.glodblock.github.common.item.ItemFluidDrop;
+import appeng.api.features.LevelState;
+import appeng.client.gui.AEBaseGui;
+import appeng.client.gui.slots.VirtualMEPhantomSlot;
+import com.glodblock.github.client.gui.FCGuiLineField;
+import com.glodblock.github.client.gui.FCGuiTextField;
+import com.glodblock.github.client.gui.GuiFCImgButton;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiTextField;
-import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.StatCollector;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 @SideOnly(Side.CLIENT)
-public class GuiAdvancedRequester extends GuiContainer {
+public class GuiAdvancedRequester extends AEBaseGui {
 
-    private static final ResourceLocation BG = new ResourceLocation(AdvancedRequesterMod.MODID, "textures/gui/advanced_requester.png");
-
-    private static final int BTN_PREV_PAGE = 100;
-    private static final int BTN_NEXT_PAGE = 101;
-    private static final int BTN_TOGGLE_BASE = 200;
+    private static final int BTN_PREV_PAGE   = 1000;
+    private static final int BTN_NEXT_PAGE   = 1001;
+    private static final int BTN_ENABLE_BASE = 2000;
+    private static final int BTN_DISABL_BASE = 2100;
+    private static final int BTN_SUBMIT_BASE = 2200;
 
     private final TileAdvancedRequester tile;
     private int currentPage = 0;
 
-    private final GuiTextField[] qtyFields = new GuiTextField[TileAdvancedRequester.ROWS_PER_PAGE];
-    private final GuiTextField[] batchFields = new GuiTextField[TileAdvancedRequester.ROWS_PER_PAGE];
-    private final GuiButton[] toggleButtons = new GuiButton[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final VirtualMEPhantomSlot[] virtualSlots = new VirtualMEPhantomSlot[TileAdvancedRequester.REQ_COUNT];
+    private final FCGuiTextField[] qtyFields = new FCGuiTextField[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final FCGuiTextField[] batchFields = new FCGuiTextField[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final GuiFCImgButton[] enableBtns = new GuiFCImgButton[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final GuiFCImgButton[] disableBtns = new GuiFCImgButton[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final GuiFCImgButton[] submitBtns = new GuiFCImgButton[TileAdvancedRequester.ROWS_PER_PAGE];
+    private final FCGuiLineField[] statusLines = new FCGuiLineField[TileAdvancedRequester.ROWS_PER_PAGE];
+
     private GuiButton prevButton;
     private GuiButton nextButton;
 
     public GuiAdvancedRequester(InventoryPlayer playerInv, TileAdvancedRequester tile) {
         super(new ContainerAdvancedRequester(playerInv, tile));
         this.tile = tile;
-        this.field_146999_f = 196;
-        this.field_147000_g = 222;
+        this.field_146999_f = 195; // Exact ae2fc GuiLevelMaintainer width
+        this.field_147000_g = 214; // Exact ae2fc GuiLevelMaintainer height
     }
 
     @Override
@@ -52,27 +51,60 @@ public class GuiAdvancedRequester extends GuiContainer {
         Keyboard.enableRepeatEvents(true);
         this.field_146292_n.clear();
 
+        // Register all 50 native AE2 VirtualMEPhantomSlots (100% identical to ae2fc: NEI drag-drop, fluid drops, amounts!)
+        for (int i = 0; i < TileAdvancedRequester.REQ_COUNT; i++) {
+            int row = i % TileAdvancedRequester.ROWS_PER_PAGE;
+            VirtualMEPhantomSlot vslot = new VirtualMEPhantomSlot(
+                27, 20 + row * 19,
+                tile.getAEStackInventory(),
+                i,
+                (slot, type, index) -> true
+            );
+            vslot.setShowAmount(true);
+            vslot.setShowAmountAlways(true);
+            vslot.setHidden(i / TileAdvancedRequester.ROWS_PER_PAGE != currentPage);
+            this.virtualSlots[i] = vslot;
+            registerVirtualSlots(vslot);
+        }
+
         int left = this.field_147003_i;
         int top = this.field_147009_r;
 
-        this.prevButton = new GuiButton(BTN_PREV_PAGE, left + 124, top + 4, 16, 14, "<");
-        this.nextButton = new GuiButton(BTN_NEXT_PAGE, left + 174, top + 4, 16, 14, ">");
+        // Pagination controls neatly placed in top-right header (the ONLY visual difference from ae2fc)
+        this.prevButton = new GuiButton(BTN_PREV_PAGE, left + 118, top + 4, 14, 12, "<");
+        this.nextButton = new GuiButton(BTN_NEXT_PAGE, left + 158, top + 4, 14, 12, ">");
         this.field_146292_n.add(this.prevButton);
         this.field_146292_n.add(this.nextButton);
 
+        // Exact ae2fc GuiLevelMaintainer row widgets (coordinates 1:1 with ae2fc)
         for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
-            int ry = top + 24 + row * 21;
-            GuiTextField qf = new GuiTextField(this.field_146289_q, left + 32, ry + 1, 56, 14);
+            int yField = top + 19 + row * 19;
+
+            FCGuiTextField qf = new FCGuiTextField(this.field_146289_q, left + 46, yField, 52, 14);
             qf.func_146203_f(12);
             this.qtyFields[row] = qf;
 
-            GuiTextField bf = new GuiTextField(this.field_146289_q, left + 92, ry + 1, 48, 14);
-            bf.func_146203_f(10);
+            FCGuiTextField bf = new FCGuiTextField(this.field_146289_q, left + 100, yField, 52, 14);
+            bf.func_146203_f(12);
             this.batchFields[row] = bf;
 
-            GuiButton tb = new GuiButton(BTN_TOGGLE_BASE + row, left + 144, ry, 44, 16, "");
-            this.toggleButtons[row] = tb;
-            this.field_146292_n.add(tb);
+            GuiFCImgButton en = new GuiFCImgButton(left + 9, top + 20 + row * 19, "ENABLE", "ENABLE", false);
+            en.field_146127_k = BTN_ENABLE_BASE + row;
+            this.enableBtns[row] = en;
+            this.field_146292_n.add(en);
+
+            GuiFCImgButton dis = new GuiFCImgButton(left + 9, top + 20 + row * 19, "DISABLE", "DISABLE", false);
+            dis.field_146127_k = BTN_DISABL_BASE + row;
+            this.disableBtns[row] = dis;
+            this.field_146292_n.add(dis);
+
+            GuiFCImgButton sub = new GuiFCImgButton(left + 152, top + 17 + row * 19, "SUBMIT", "SUBMIT", false);
+            sub.field_146127_k = BTN_SUBMIT_BASE + row;
+            this.submitBtns[row] = sub;
+            this.field_146292_n.add(sub);
+
+            FCGuiLineField line = new FCGuiLineField(this.field_146289_q, left + 47, top + 33 + row * 19, 120);
+            this.statusLines[row] = line;
         }
         refreshFromTile();
     }
@@ -85,25 +117,31 @@ public class GuiAdvancedRequester extends GuiContainer {
 
     public void refreshFromTile() {
         if (this.qtyFields[0] == null) return;
+        for (int i = 0; i < TileAdvancedRequester.REQ_COUNT; i++) {
+            if (this.virtualSlots[i] != null) {
+                this.virtualSlots[i].setHidden(i / TileAdvancedRequester.ROWS_PER_PAGE != currentPage);
+            }
+        }
         for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
             int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
             TileAdvancedRequester.RequestEntry e = tile.entries[slot];
+            boolean hasItem = e.stack != null;
             if (!qtyFields[row].func_146206_l()) {
-                qtyFields[row].func_146180_a(e.stack != null ? formatCompact(e.quantity) : "");
+                qtyFields[row].func_146180_a(hasItem ? Long.toString(e.quantity) : "");
             }
             if (!batchFields[row].func_146206_l()) {
-                batchFields[row].func_146180_a(e.stack != null ? formatCompact(e.batchSize) : "");
+                batchFields[row].func_146180_a(hasItem ? Long.toString(e.batchSize) : "");
             }
-            if (toggleButtons[row] != null) {
-                toggleButtons[row].field_146126_j = getStateLabel(e);
-            }
+            enableBtns[row].setVisibility(hasItem && e.enabled);
+            disableBtns[row].setVisibility(hasItem && !e.enabled);
+            submitBtns[row].setVisibility(hasItem);
+            statusLines[row].setBorder(getStateColor(e));
         }
         if (prevButton != null) prevButton.field_146124_l = currentPage > 0;
         if (nextButton != null) nextButton.field_146124_l = currentPage < TileAdvancedRequester.PAGES - 1;
     }
 
     private void switchPage(int newPage) {
-        commitFocusedField();
         int clamped = Math.max(0, Math.min(TileAdvancedRequester.PAGES - 1, newPage));
         if (clamped != currentPage) {
             currentPage = clamped;
@@ -115,41 +153,52 @@ public class GuiAdvancedRequester extends GuiContainer {
         }
     }
 
-    private void commitFocusedField() {
-        for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
-            int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
-            if (qtyFields[row].func_146206_l()) {
-                long v = parseCompact(qtyFields[row].func_146179_b());
-                if (v >= 0) {
-                    AdvancedRequesterMod.network.sendToServer(
-                        new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_QTY, slot, v, false, null)
-                    );
-                }
-            }
-            if (batchFields[row].func_146206_l()) {
-                long v = parseCompact(batchFields[row].func_146179_b());
-                if (v >= 1) {
-                    AdvancedRequesterMod.network.sendToServer(
-                        new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_BATCH, slot, v, false, null)
-                    );
-                }
-            }
+    private void submitRow(int row) {
+        int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
+        long q = parseNumber(qtyFields[row].func_146179_b());
+        long b = parseNumber(batchFields[row].func_146179_b());
+        if (q >= 0) {
+            AdvancedRequesterMod.network.sendToServer(
+                new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_QTY, slot, q, false)
+            );
+        }
+        if (b >= 1) {
+            AdvancedRequesterMod.network.sendToServer(
+                new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_BATCH, slot, b, false)
+            );
         }
     }
 
     @Override
     protected void func_146284_a(GuiButton btn) {
-        if (btn.field_146127_k == BTN_PREV_PAGE) {
+        int id = btn.field_146127_k;
+        if (id == BTN_PREV_PAGE) {
             switchPage(currentPage - 1);
-        } else if (btn.field_146127_k == BTN_NEXT_PAGE) {
-            switchPage(currentPage + 1);
-        } else if (btn.field_146127_k >= BTN_TOGGLE_BASE && btn.field_146127_k < BTN_TOGGLE_BASE + TileAdvancedRequester.ROWS_PER_PAGE) {
-            int row = btn.field_146127_k - BTN_TOGGLE_BASE;
-            int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
-            AdvancedRequesterMod.network.sendToServer(
-                new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_TOGGLE, slot, 0L, false, null)
-            );
+            return;
         }
+        if (id == BTN_NEXT_PAGE) {
+            switchPage(currentPage + 1);
+            return;
+        }
+        if (id >= BTN_ENABLE_BASE && id < BTN_ENABLE_BASE + TileAdvancedRequester.ROWS_PER_PAGE) {
+            int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + (id - BTN_ENABLE_BASE);
+            AdvancedRequesterMod.network.sendToServer(
+                new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_ENABLED, slot, 0L, false)
+            );
+            return;
+        }
+        if (id >= BTN_DISABL_BASE && id < BTN_DISABL_BASE + TileAdvancedRequester.ROWS_PER_PAGE) {
+            int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + (id - BTN_DISABL_BASE);
+            AdvancedRequesterMod.network.sendToServer(
+                new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_ENABLED, slot, 0L, true)
+            );
+            return;
+        }
+        if (id >= BTN_SUBMIT_BASE && id < BTN_SUBMIT_BASE + TileAdvancedRequester.ROWS_PER_PAGE) {
+            submitRow(id - BTN_SUBMIT_BASE);
+            return;
+        }
+        super.func_146284_a(btn);
     }
 
     @Override
@@ -164,35 +213,6 @@ public class GuiAdvancedRequester extends GuiContainer {
 
     @Override
     protected void func_73864_a(int mouseX, int mouseY, int button) {
-        commitFocusedField();
-        int left = this.field_147003_i;
-        int top = this.field_147009_r;
-        for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
-            int sx = left + 9;
-            int sy = top + 23 + row * 21;
-            if (mouseX >= sx && mouseX < sx + 18 && mouseY >= sy && mouseY < sy + 18) {
-                int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
-                if (button == 1) {
-                    AdvancedRequesterMod.network.sendToServer(
-                        new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_CLEAR, slot, 0L, false, null)
-                    );
-                } else {
-                    ItemStack carried = this.field_146297_k.field_71439_g.field_71071_by.func_70445_o();
-                    boolean asFluid = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
-                    if (carried != null) {
-                        AdvancedRequesterMod.network.sendToServer(
-                            new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_SET_STACK, slot, 0L, asFluid, carried)
-                        );
-                    } else {
-                        AdvancedRequesterMod.network.sendToServer(
-                            new PacketAdvancedRequester.ActionMessage(tile, PacketAdvancedRequester.ACT_CLEAR, slot, 0L, false, null)
-                        );
-                    }
-                }
-                return;
-            }
-        }
-
         for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
             qtyFields[row].func_146192_a(mouseX, mouseY, button);
             batchFields[row].func_146192_a(mouseX, mouseY, button);
@@ -205,7 +225,7 @@ public class GuiAdvancedRequester extends GuiContainer {
         for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
             if (qtyFields[row].func_146206_l() || batchFields[row].func_146206_l()) {
                 if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
-                    commitFocusedField();
+                    submitRow(row);
                     qtyFields[row].func_146195_b(false);
                     batchFields[row].func_146195_b(false);
                     return;
@@ -224,92 +244,40 @@ public class GuiAdvancedRequester extends GuiContainer {
     }
 
     @Override
-    protected void func_146976_a(float partialTicks, int mouseX, int mouseY) {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        this.field_146297_k.func_110434_K().func_110577_a(BG);
-        func_73729_b(this.field_147003_i, this.field_147009_r, 0, 0, this.field_146999_f, this.field_147000_g);
-
+    public void drawBG(int offsetX, int offsetY, int mouseX, int mouseY) {
+        bindTexture("ae2fc", "gui/level_maintainer.png");
+        func_73729_b(offsetX, offsetY, 0, 0, 176, 212);
         for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
             qtyFields[row].func_146194_f();
             batchFields[row].func_146194_f();
+            statusLines[row].func_146194_f();
         }
     }
 
     @Override
-    protected void func_146979_b(int mouseX, int mouseY) {
+    public void drawFG(int offsetX, int offsetY, int mouseX, int mouseY) {
         String title = StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.title");
-        this.field_146289_q.func_78276_b(title, 8, 7, 0x202840);
+        this.field_146289_q.func_78276_b(title, 8, 6, 0x404040);
         String pageStr = (currentPage + 1) + "/" + TileAdvancedRequester.PAGES;
         int pw = this.field_146289_q.func_78256_a(pageStr);
-        this.field_146289_q.func_78276_b(pageStr, 157 - pw / 2, 7, 0x202840);
-
-        this.field_146289_q.func_78276_b(StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.hint"), 8, 128, 0x404040);
-
-        RenderHelper.func_74520_c();
-        for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
-            int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
-            ItemStack disp = getDisplayStack(tile.entries[slot].stack);
-            if (disp != null) {
-                field_146296_j.func_82406_b(this.field_146289_q, this.field_146297_k.func_110434_K(), disp, 10, 24 + row * 21);
-            }
-        }
-        RenderHelper.func_74518_a();
-
-        int relX = mouseX - this.field_147003_i;
-        int relY = mouseY - this.field_147009_r;
-        for (int row = 0; row < TileAdvancedRequester.ROWS_PER_PAGE; row++) {
-            int sx = 9;
-            int sy = 23 + row * 21;
-            if (relX >= sx && relX < sx + 18 && relY >= sy && relY < sy + 18) {
-                int slot = currentPage * TileAdvancedRequester.ROWS_PER_PAGE + row;
-                TileAdvancedRequester.RequestEntry e = tile.entries[slot];
-                List<String> lines = new ArrayList<String>();
-                ItemStack disp = getDisplayStack(e.stack);
-                if (disp != null) {
-                    lines.add(disp.func_82833_r() + (e.stack instanceof IAEFluidStack ? " (Fluid)" : ""));
-                    lines.add(StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.slot_num") + " #" + (slot + 1));
-                    lines.add(StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.clear_hint"));
-                } else {
-                    lines.add(StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.empty_slot") + " #" + (slot + 1));
-                    lines.add(StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".gui.set_hint"));
-                }
-                func_146283_a(lines, relX, relY);
-                break;
-            }
-        }
+        this.field_146289_q.func_78276_b(pageStr, 145 - pw / 2, 6, 0x404040);
+        this.field_146289_q.func_78276_b(StatCollector.func_74838_a("container.inventory"), 8, 118, 0x404040);
     }
 
-    private static ItemStack getDisplayStack(IAEStack<?> stack) {
-        if (stack instanceof IAEItemStack) {
-            return ((IAEItemStack) stack).getItemStack();
-        }
-        if (stack instanceof IAEFluidStack) {
-            return ItemFluidDrop.newStack(((IAEFluidStack) stack).getFluidStack());
-        }
-        return null;
-    }
-
-    private static String getStateLabel(TileAdvancedRequester.RequestEntry e) {
-        if (e.stack == null) return "-";
-        if (!e.enabled) return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.off");
+    private static int getStateColor(TileAdvancedRequester.RequestEntry e) {
+        if (e.stack == null || !e.enabled) return 0xFF888888;
         switch (e.state) {
-            case Craft:     return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.craft");
-            case Export:    return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.export");
+            case Idle:      return 0xFF55FF55;
+            case Craft:     return 0xFF55AAFF;
+            case Export:    return 0xFFFFFF55;
             case Error:
-            case CantCraft: return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.error");
-            case NotFound:  return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.nopat");
-            default:        return StatCollector.func_74838_a(AdvancedRequesterMod.MODID + ".state.idle");
+            case CantCraft:
+            case NotFound:  return 0xFFFF5555;
+            default:        return 0xFF888888;
         }
     }
 
-    private static String formatCompact(long v) {
-        if (v >= 1_000_000_000L && v % 1_000_000_000L == 0) return (v / 1_000_000_000L) + "b";
-        if (v >= 1_000_000L && v % 1_000_000L == 0) return (v / 1_000_000L) + "m";
-        if (v >= 1_000L && v % 1_000L == 0) return (v / 1_000L) + "k";
-        return Long.toString(v);
-    }
-
-    private static long parseCompact(String s) {
+    private static long parseNumber(String s) {
         if (s == null) return -1L;
         String t = s.trim().toLowerCase();
         if (t.isEmpty()) return 0L;

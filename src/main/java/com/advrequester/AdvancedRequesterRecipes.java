@@ -1,7 +1,5 @@
 package com.advrequester;
 
-import appeng.api.AEApi;
-import com.google.common.base.Optional;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -21,10 +19,8 @@ public final class AdvancedRequesterRecipes {
         if (lvlMaintainer == null || AdvancedRequesterMod.blockAdvancedRequester == null) {
             return;
         }
-        Optional<ItemStack> cellOpt = AEApi.instance().definitions().materials().cell16kPart().maybeStack(2);
-        ItemStack cellPart = cellOpt.isPresent() ? cellOpt.get() : null;
         ItemStack ivCircuit = GTOreDictUnificator.get(OrePrefixes.circuit, Materials.IV, 2L);
-        if (cellPart == null || ivCircuit == null) {
+        if (ivCircuit == null) {
             return;
         }
 
@@ -34,8 +30,7 @@ public final class AdvancedRequesterRecipes {
                 ItemList.Hull_IV.get(1L),
                 ivCircuit,
                 ItemList.Emitter_IV.get(1L),
-                ItemList.Sensor_IV.get(1L),
-                cellPart
+                ItemList.Sensor_IV.get(1L)
             )
             .circuit(1)
             .fluidInputs(Materials.SolderingAlloy.getMolten(576L))
