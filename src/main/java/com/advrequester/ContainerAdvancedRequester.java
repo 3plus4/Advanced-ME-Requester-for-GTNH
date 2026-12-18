@@ -1,11 +1,15 @@
 package com.advrequester;
 
+import appeng.api.storage.StorageName;
+import appeng.api.storage.data.IAEStack;
 import appeng.container.AEBaseContainer;
+import appeng.container.interfaces.IVirtualSlotHolder;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 
-public class ContainerAdvancedRequester extends AEBaseContainer {
+public class ContainerAdvancedRequester extends AEBaseContainer implements IVirtualSlotHolder {
 
     public final TileAdvancedRequester tile;
     private final EntityPlayer player;
@@ -24,6 +28,16 @@ public class ContainerAdvancedRequester extends AEBaseContainer {
 
     public TileAdvancedRequester getTile() {
         return this.tile;
+    }
+
+    @Override
+    public void receiveSlotStacks(StorageName invName, Int2ObjectMap<IAEStack<?>> slotStacks) {
+        for (Int2ObjectMap.Entry<IAEStack<?>> entry : slotStacks.int2ObjectEntrySet()) {
+            tile.updateStack(entry.getIntKey(), entry.getValue());
+        }
+        if (this.player instanceof EntityPlayerMP) {
+            AdvancedRequesterMod.network.sendTo(new PacketAdvancedRequester.SyncMessage(tile), (EntityPlayerMP) this.player);
+        }
     }
 
     @Override

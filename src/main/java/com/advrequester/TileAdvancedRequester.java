@@ -2,6 +2,8 @@ package com.advrequester;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
+import appeng.api.config.CraftingAllow;
+import appeng.api.config.CraftingMode;
 import appeng.api.features.ILevelViewable;
 import appeng.api.features.LevelItemInfo;
 import appeng.api.features.LevelState;
@@ -9,6 +11,7 @@ import appeng.api.implementations.IPowerChannelState;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.crafting.ICraftingLink;
@@ -28,6 +31,8 @@ import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.me.GridAccessException;
+import appeng.me.cache.CraftingGridCache;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.tile.TileEvent;
 import appeng.tile.events.TileEventType;
 import appeng.tile.grid.AENetworkTile;
@@ -35,6 +40,7 @@ import appeng.tile.inventory.IAEStackInventory;
 import appeng.tile.inventory.IIAEStackInventory;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import com.glodblock.github.common.item.ItemFluidDrop;
 import com.google.common.collect.ImmutableSet;
 import io.netty.buffer.ByteBuf;
 import java.util.HashSet;
@@ -44,6 +50,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidStack;
 
 public class TileAdvancedRequester extends AENetworkTile
         implements IIAEStackInventory, IGridTickable, ICraftingRequester, IPowerChannelState, ILevelViewable {
@@ -51,8 +58,6 @@ public class TileAdvancedRequester extends AENetworkTile
     public static final int PAGES = 10;
     public static final int ROWS_PER_PAGE = 5;
     public static final int REQ_COUNT = PAGES * ROWS_PER_PAGE; // 50 slots
-
-    private static final int SLOTS_PER_TICK_BATCH = 5;
 
     public static class RequestEntry {
         public IAEStack<?> stack;
@@ -83,15 +88,35 @@ public class TileAdvancedRequester extends AENetworkTile
     public final RequestEntry[] entries = new RequestEntry[REQ_COUNT];
     private final IAEStackInventory aeInventory;
     private final BaseActionSource actionSource = new MachineSource(this);
-    private int cursor = 0;
+    private int firstRequest = 0;
     private boolean isPowered = false;
-    private boolean syncingInventory = false;
 
     public TileAdvancedRequester() {
         for (int i = 0; i < REQ_COUNT; i++) {
             entries[i] = new RequestEntry();
         }
-        this.aeInventory = new IAEStackInventory(this, REQ_COUNT, StorageName.NONE);
+        this.aeInventory = new IAEStackInventory(this, REQ_COUNT, StorageName.NONE) {
+            @Override
+            public IAEStack<?> getAEStackInSlot(int slot) {
+                if (slot < 0 || slot >= REQ_COUNT) return null;
+                RequestEntry e = entries[slot];
+                if (e.stack == null) return null;
+                IAEStack<?> disp = e.stack.copy();
+                disp.setStackSize(Math.max(0L, e.quantity));
+                return disp;
+            }
+
+            @Override
+            public void putAEStackInSlot(int slot, IAEStack<?> stack) {
+                updateStack(slot, stack);
+                super.putAEStackInSlot(slot, stack);
+            }
+
+            @Override
+            public void markDirty() {
+                // handled inside updateStack
+            }
+        };
         getProxy().setIdlePowerUsage(4.0D);
         getProxy().setFlags(GridFlags.REQUIRE_CHANNEL);
     }
@@ -107,54 +132,61 @@ public class TileAdvancedRequester extends AENetworkTile
 
     @Override
     public void saveAEStackInv() {
-        if (syncingInventory) return;
-        for (int i = 0; i < REQ_COUNT; i++) {
-            IAEStack<?> invStack = aeInventory.getAEStackInSlot(i);
-            RequestEntry e = entries[i];
-            if (invStack == null) {
-                if (e.stack != null) {
-                    e.clear();
-                }
-            } else {
-                boolean changed = (e.stack == null || !e.stack.equals(invStack));
-                if (changed) {
-                    if (e.pendingJob != null) {
-                        e.pendingJob.cancel(true);
-                        e.pendingJob = null;
-                    }
-                    if (e.activeLink != null) {
-                        e.activeLink.cancel();
-                        e.activeLink = null;
-                    }
-                    e.stack = invStack.copy();
-                    e.stack.setStackSize(1L);
-                    if (e.quantity <= 0L) e.quantity = invStack.getStackSize() > 0L ? invStack.getStackSize() : 1L;
-                    if (e.batchSize <= 0L) e.batchSize = 1L;
-                    e.enabled = true;
-                    e.state = LevelState.Idle;
-                }
+        saveChanges();
+    }
+
+    /**
+     * Exact ae2fc TileLevelMaintainer.updateStack behavior:
+     * supports IAEItemStack, IAEFluidStack, and AE2FC ItemFluidDrop seamlessly.
+     */
+    public void updateStack(int idx, IAEStack<?> rawStack) {
+        if (idx < 0 || idx >= REQ_COUNT) return;
+        RequestEntry e = entries[idx];
+        if (rawStack == null) {
+            e.clear();
+            saveChanges();
+            return;
+        }
+
+        IAEStack<?> target = rawStack;
+        if (rawStack instanceof IAEItemStack && ItemFluidDrop.isFluidStack((IAEItemStack) rawStack)) {
+            FluidStack fs = ItemFluidDrop.getFluidStack(((IAEItemStack) rawStack).getItemStack());
+            if (fs != null) {
+                target = AEApi.instance().storage().createFluidStack(fs);
             }
         }
-        syncInventoryDisplayAmounts();
+        if (target == null) {
+            e.clear();
+            saveChanges();
+            return;
+        }
+
+        boolean same = (e.stack != null && e.stack.isSameType(target));
+        if (!same) {
+            if (e.pendingJob != null) {
+                e.pendingJob.cancel(true);
+                e.pendingJob = null;
+            }
+            if (e.activeLink != null) {
+                e.activeLink.cancel();
+                e.activeLink = null;
+            }
+            e.stack = target.copy();
+            e.stack.setStackSize(1L);
+            if (e.quantity <= 0L) {
+                e.quantity = target.getStackSize() > 0L ? target.getStackSize() : 1L;
+            }
+            if (e.batchSize <= 0L) {
+                e.batchSize = 1L;
+            }
+            e.enabled = true;
+            e.state = LevelState.Idle;
+        }
         saveChanges();
     }
 
     public void syncInventoryDisplayAmounts() {
-        syncingInventory = true;
-        try {
-            for (int i = 0; i < REQ_COUNT; i++) {
-                RequestEntry e = entries[i];
-                if (e.stack == null) {
-                    aeInventory.putAEStackInSlot(i, null);
-                } else {
-                    IAEStack<?> disp = e.stack.copy();
-                    disp.setStackSize(Math.max(0L, e.quantity));
-                    aeInventory.putAEStackInSlot(i, disp);
-                }
-            }
-        } finally {
-            syncingInventory = false;
-        }
+        // getAEStackInSlot dynamically reads entries[slot] + quantity
     }
 
     @Override
@@ -174,15 +206,9 @@ public class TileAdvancedRequester extends AENetworkTile
         if (items == null) return null;
         int idx = findIndexByLink(link);
         try {
-            IStorageGrid storage = getProxy().getStorage();
-            IAEStack<?> leftover;
-            if (items instanceof IAEFluidStack) {
-                IMEMonitor mon = storage.getFluidInventory();
-                leftover = mon.injectItems(items, mode, actionSource);
-            } else {
-                IMEMonitor mon = storage.getItemInventory();
-                leftover = mon.injectItems(items, mode, actionSource);
-            }
+            IMEMonitor mon = getProxy().getStorage().getMEMonitor(items.getStackType());
+            if (mon == null) return items;
+            IAEStack<?> leftover = mon.injectItems(items, mode, actionSource);
             if (idx >= 0 && mode == Actionable.MODULATE) {
                 if (leftover != null && leftover.getStackSize() > 0) {
                     entries[idx].state = LevelState.Export;
@@ -217,9 +243,14 @@ public class TileAdvancedRequester extends AENetworkTile
         return -1;
     }
 
+    private boolean isDone(int idx) {
+        ICraftingLink link = entries[idx].activeLink;
+        return link == null || link.isDone() || link.isCanceled();
+    }
+
     @Override
     public TickingRequest getTickingRequest(IGridNode node) {
-        return new TickingRequest(10, 40, false, false);
+        return new TickingRequest(5, 120, false, true);
     }
 
     @Override
@@ -230,97 +261,162 @@ public class TileAdvancedRequester extends AENetworkTile
         return doWork();
     }
 
+    /**
+     * 1:1 faithful port of ae2fc TileLevelMaintainer.doWork() extended to REQ_COUNT = 50:
+     * - Checks for available machine-allowed Crafting CPU before planning
+     * - Generic getMEMonitor(stack.getStackType()) supporting Items, Fluids, Essentia
+     * - Prevents duplicate crafts via cpu.getFinalMultiOutput().isSameType(stack)
+     * - Proper isCraftable(crafting, stack) for both Items & Fluids
+     * - Skips Level Emitter targets (crafting.canEmitFor)
+     * - Round-robin via firstRequest across all 50 slots
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private TickRateModulation doWork() {
-        boolean anyActive = false;
         try {
-            IGrid grid = getProxy().getGrid();
             ICraftingGrid crafting = getProxy().getCrafting();
-            IStorageGrid storage = getProxy().getStorage();
+            CraftingGridCache craftingCache = (crafting instanceof CraftingGridCache) ? (CraftingGridCache) crafting : null;
+            IGrid grid = getProxy().getGrid();
 
-            for (int step = 0; step < SLOTS_PER_TICK_BATCH; step++) {
-                int idx = (cursor + step) % REQ_COUNT;
+            boolean noFreeCpu = true;
+            for (ICraftingCPU cpu : crafting.getCpus()) {
+                if (canAcceptMachineJob(cpu)) {
+                    noFreeCpu = false;
+                    break;
+                }
+            }
+
+            ICraftingJob jobToSubmit = null;
+            int submitIndex = -1;
+            IAEStack<?> stackToPlan = null;
+            int planIndex = -1;
+
+            for (int step = 0; step < REQ_COUNT; step++) {
+                int idx = (firstRequest + step) % REQ_COUNT;
                 RequestEntry e = entries[idx];
-                if (e.stack == null || !e.enabled || e.quantity <= 0 || e.batchSize <= 0) {
-                    if (e.state != LevelState.None) e.state = LevelState.None;
+                if (e.stack == null) continue;
+
+                long qty = e.quantity;
+                long batch = e.batchSize;
+                if (!e.enabled || qty <= 0L || batch <= 0L) {
+                    e.state = LevelState.None;
                     continue;
                 }
-                anyActive = true;
 
-                if (e.activeLink != null) {
-                    if (e.activeLink.isDone() || e.activeLink.isCanceled()) {
-                        e.activeLink = null;
-                        e.state = LevelState.Idle;
-                    } else {
-                        e.state = LevelState.Craft;
-                        continue;
-                    }
+                if (!isDone(idx)) {
+                    continue;
                 }
 
-                if (e.pendingJob != null) {
-                    if (e.pendingJob.isDone()) {
-                        try {
-                            ICraftingJob job = e.pendingJob.get();
-                            e.pendingJob = null;
-                            if (job != null && !job.isSimulation()) {
-                                ICraftingLink link = crafting.submitJob(job, this, null, false, actionSource);
-                                if (link != null) {
-                                    e.activeLink = link;
-                                    e.state = LevelState.Craft;
-                                } else {
-                                    e.state = LevelState.CantCraft;
-                                }
-                            } else {
-                                e.state = LevelState.Error;
+                IAEStack<?> batchStack = e.stack.copy();
+                batchStack.setStackSize(batch);
+                boolean craftable = isCraftable(crafting, batchStack);
+
+                if (e.state != LevelState.Idle) {
+                    e.state = LevelState.Idle;
+                }
+                if (e.activeLink != null) {
+                    e.activeLink = null;
+                }
+                if (!craftable) {
+                    e.state = LevelState.NotFound;
+                }
+                if (noFreeCpu || !craftable) {
+                    continue;
+                }
+                if (crafting.canEmitFor(batchStack)) {
+                    continue;
+                }
+
+                IMEMonitor mon = getProxy().getStorage().getMEMonitor(batchStack.getStackType());
+                if (mon == null) continue;
+                IAEStack<?> stored = mon.getStorageList().findPrecise(batchStack);
+                long current = (stored == null) ? 0L : stored.getStackSize();
+                if (current >= qty) {
+                    continue;
+                }
+
+                // Skip if any CPU is already crafting the same output
+                boolean alreadyCrafting = false;
+                for (ICraftingCPU cpu : crafting.getCpus()) {
+                    IAEStack<?> out = cpu.getFinalMultiOutput();
+                    if (out != null && out.isSameType(batchStack)) {
+                        alreadyCrafting = true;
+                        break;
+                    }
+                }
+                if (alreadyCrafting) {
+                    continue;
+                }
+
+                Future<ICraftingJob> future = e.pendingJob;
+                if (future == null) {
+                    if (stackToPlan == null) {
+                        stackToPlan = batchStack;
+                        planIndex = idx;
+                    }
+                } else if (future.isDone()) {
+                    e.state = LevelState.Craft;
+                    try {
+                        ICraftingJob job = future.get();
+                        if (job != null) {
+                            if (jobToSubmit == null) {
+                                jobToSubmit = job;
+                                submitIndex = idx;
                             }
-                        } catch (Exception ex) {
+                        } else {
                             e.pendingJob = null;
                             e.state = LevelState.Error;
                         }
-                    } else {
-                        e.state = LevelState.Craft;
+                    } catch (Exception ex) {
+                        e.pendingJob = null;
+                        e.state = LevelState.Error;
                     }
-                    continue;
                 }
-
-                long current = 0L;
-                if (e.stack instanceof IAEFluidStack) {
-                    IMEMonitor<IAEFluidStack> mon = storage.getFluidInventory();
-                    IAEFluidStack stored = mon.getStorageList().findPrecise((IAEFluidStack) e.stack);
-                    if (stored != null) current = stored.getStackSize();
-                } else if (e.stack instanceof IAEItemStack) {
-                    IMEMonitor<IAEItemStack> mon = storage.getItemInventory();
-                    IAEItemStack stored = mon.getStorageList().findPrecise((IAEItemStack) e.stack);
-                    if (stored != null) current = stored.getStackSize();
-                }
-
-                if (current >= e.quantity) {
-                    e.state = LevelState.Idle;
-                    continue;
-                }
-
-                if (e.stack instanceof IAEItemStack
-                        && !crafting.canEmitFor(e.stack)
-                        && crafting.getCraftingFor((IAEItemStack) e.stack, null, 0, this.field_145850_b).isEmpty()) {
-                    e.state = LevelState.NotFound;
-                    continue;
-                }
-
-                IAEStack<?> toCraft = e.stack.copy();
-                toCraft.setStackSize(e.batchSize);
-                e.pendingJob = crafting.beginCraftingJob(this.field_145850_b, grid, actionSource, toCraft, null);
-                e.state = LevelState.Craft;
             }
-            cursor = (cursor + SLOTS_PER_TICK_BATCH) % REQ_COUNT;
-        } catch (GridAccessException ex) {
-            return TickRateModulation.SLOWER;
+
+            if (jobToSubmit != null && submitIndex >= 0) {
+                ICraftingLink link = crafting.submitJob(jobToSubmit, this, null, false, actionSource);
+                entries[submitIndex].pendingJob = null;
+                if (link != null) {
+                    entries[submitIndex].state = LevelState.Craft;
+                    entries[submitIndex].activeLink = link;
+                } else {
+                    entries[submitIndex].state = LevelState.CantCraft;
+                }
+            } else if (stackToPlan != null && planIndex >= 0) {
+                Future<ICraftingJob> f;
+                if (craftingCache != null) {
+                    f = craftingCache.beginCraftingJob(this.field_145850_b, grid, actionSource, stackToPlan, CraftingMode.STANDARD, false, null);
+                } else {
+                    f = crafting.beginCraftingJob(this.field_145850_b, grid, actionSource, stackToPlan, null);
+                }
+                entries[planIndex].pendingJob = f;
+                entries[planIndex].state = LevelState.Craft;
+                firstRequest = (firstRequest + 1) % REQ_COUNT;
+            } else {
+                return TickRateModulation.IDLE;
+            }
+        } catch (GridAccessException ignored) {
+            return TickRateModulation.SAME;
         }
-        return anyActive ? TickRateModulation.SAME : TickRateModulation.SLOWER;
+        return TickRateModulation.SAME;
+    }
+
+    private static boolean isCraftable(ICraftingGrid crafting, IAEStack<?> stack) {
+        if (stack == null) return false;
+        return crafting.canEmitFor(stack) || crafting.getCraftingMultiPatterns().containsKey(stack);
+    }
+
+    private static boolean canAcceptMachineJob(ICraftingCPU cpu) {
+        if (cpu == null || cpu.isBusy()) return false;
+        if (cpu instanceof CraftingCPUCluster) {
+            return ((CraftingCPUCluster) cpu).getCraftingAllowMode() != CraftingAllow.ONLY_PLAYER;
+        }
+        return true;
     }
 
     public void setQuantity(int idx, long qty) {
         if (idx < 0 || idx >= REQ_COUNT) return;
         entries[idx].quantity = Math.max(0L, qty);
-        syncInventoryDisplayAmounts();
         saveChanges();
     }
 
@@ -396,7 +492,6 @@ public class TileAdvancedRequester extends AENetworkTile
                 e.activeLink = AEApi.instance().storage().loadCraftingLink(c.func_74775_l("Link"), this);
             }
         }
-        syncInventoryDisplayAmounts();
     }
 
     @TileEvent(TileEventType.NETWORK_WRITE)
