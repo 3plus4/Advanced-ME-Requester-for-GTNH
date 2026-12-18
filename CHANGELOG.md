@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.1
+- Fixed black background box inside quantity/batch `FCGuiTextField` inputs by calling `setEnableBackgroundDrawing(false)` (`func_146185_a(false)`) and `setMaxStringLength(16)` matching `ae2fc` `GuiLevelMaintainer`.
+
 ## v1.3.0
 - Added 5 distinct animated central-window block textures (`.png` sprite strips + `.png.mcmeta`) reflecting real-time operating states:
   - **Offline** (`advanced_requester_front.png`): dark screen with slow breathing red standby LED.

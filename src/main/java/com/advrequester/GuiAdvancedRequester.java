@@ -81,11 +81,13 @@ public class GuiAdvancedRequester extends AEBaseGui {
             int yField = top + 19 + row * 19;
 
             FCGuiTextField qf = new FCGuiTextField(this.field_146289_q, left + 46, yField, 52, 14);
-            qf.func_146203_f(12);
+            qf.func_146185_a(false);
+            qf.func_146203_f(16);
             this.qtyFields[row] = qf;
 
             FCGuiTextField bf = new FCGuiTextField(this.field_146289_q, left + 100, yField, 52, 14);
-            bf.func_146203_f(12);
+            bf.func_146185_a(false);
+            bf.func_146203_f(16);
             this.batchFields[row] = bf;
 
             GuiFCImgButton en = new GuiFCImgButton(left + 9, top + 20 + row * 19, "ENABLE", "ENABLE", false);

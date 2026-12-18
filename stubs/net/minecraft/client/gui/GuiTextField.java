@@ -9,4 +9,5 @@ public class GuiTextField extends Gui {
     public void func_146192_a(int mx, int my, int btn) {}
     public boolean func_146201_a(char c, int key) { return false; }
     public void func_146194_f() {}
+    public void func_146185_a(boolean enableBackground) {}
 }
