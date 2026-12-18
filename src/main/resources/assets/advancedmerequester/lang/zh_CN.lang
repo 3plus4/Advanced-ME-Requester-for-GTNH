@@ -1,0 +1,13 @@
+tile.advancedmerequester.advanced_requester.name=高级请求器
+advancedmerequester.gui.title=高级请求器 (50槽)
+advancedmerequester.gui.hint=左键设物品 | Shift+左键设流体 | 右键清空 | 滚轮翻页
+advancedmerequester.gui.slot_num=请求槽位
+advancedmerequester.gui.empty_slot=空槽位
+advancedmerequester.gui.set_hint=手持物品左键设置 (Shift+左键提取流体)
+advancedmerequester.gui.clear_hint=右键清空此槽位
+advancedmerequester.state.off=已关
+advancedmerequester.state.idle=空闲
+advancedmerequester.state.craft=合成
+advancedmerequester.state.export=导出
+advancedmerequester.state.error=失败
+advancedmerequester.state.nopat=无样板

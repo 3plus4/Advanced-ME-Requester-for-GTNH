@@ -1,0 +1,13 @@
+tile.advancedmerequester.advanced_requester.name=Advanced ME Requester
+advancedmerequester.gui.title=Advanced Requester (50)
+advancedmerequester.gui.hint=LMB:Item | Shift+LMB:Fluid | RMB:Clear | Wheel:Page
+advancedmerequester.gui.slot_num=Request Slot
+advancedmerequester.gui.empty_slot=Empty Slot
+advancedmerequester.gui.set_hint=Left-click with item (Shift+LMB for fluid)
+advancedmerequester.gui.clear_hint=Right-click to clear slot
+advancedmerequester.state.off=OFF
+advancedmerequester.state.idle=Idle
+advancedmerequester.state.craft=Craft
+advancedmerequester.state.export=Export
+advancedmerequester.state.error=Error
+advancedmerequester.state.nopat=NoPat
