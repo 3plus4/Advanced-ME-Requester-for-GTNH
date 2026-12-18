@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.3
+- Removed the central window from the 5 non-front faces, keeping clean Modernity-29x AE2 casing with animated state-colored 4-corner LEDs on sides/top/bottom (central animated window remains front-only).
+
 ## v1.3.2
 - Fixed per-row status bar coloring (`FCGuiLineField.setColor` using `ae2fc` `FCGuiColors`) and added 1:1 `ae2fc` status hover tooltips (including Shift-expanded state legend).
 - Extended 5-state animated window textures to all 6 faces (`advanced_requester_side_offline/idle/crafting/exporting/error.png` + `.mcmeta`).
