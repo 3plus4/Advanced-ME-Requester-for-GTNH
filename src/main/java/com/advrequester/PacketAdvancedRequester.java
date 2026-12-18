@@ -1,6 +1,7 @@
 package com.advrequester;
 
 import appeng.api.features.LevelState;
+import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.common.network.ByteBufUtils;
@@ -141,8 +142,12 @@ public class PacketAdvancedRequester {
                     if (slot < 0 || slot >= TileAdvancedRequester.REQ_COUNT) continue;
                     TileAdvancedRequester.RequestEntry e = req.entries[slot];
                     NBTTagCompound st = c.func_74775_l("Stack");
-                    boolean isFluid = c.func_74767_n("IsFluid");
-                    e.stack = isFluid ? AEFluidStack.loadFluidStackFromNBT(st) : AEItemStack.loadItemStackFromNBT(st);
+                    IAEStack<?> loaded = IAEStack.fromNBTGeneric(st);
+                    if (loaded == null) {
+                        boolean isFluid = c.func_74767_n("IsFluid");
+                        loaded = isFluid ? AEFluidStack.loadFluidStackFromNBT(st) : AEItemStack.loadItemStackFromNBT(st);
+                    }
+                    e.stack = loaded;
                     e.quantity = c.func_74763_f("Qty");
                     e.batchSize = Math.max(1L, c.func_74763_f("Batch"));
                     e.enabled = c.func_74767_n("Enabled");

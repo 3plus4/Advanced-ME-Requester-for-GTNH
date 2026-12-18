@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1
+- Fixed `NoSuchMethodError: it.unimi.dsi.fastutil.ints.Int2ObjectMap.int2ObjectEntrySet()Ljava/util/Set;` crash when marking fluids/items in virtual phantom slots by removing faulty `fastutil` & `lwjgl` compile stubs and linking directly against real GTNH `it.unimi.dsi-fastutil-8.5.18.jar` and `lwjgl3ify-3.0.42.jar`.
+- Upgraded NBT serialization/sync in `TileAdvancedRequester` and `PacketAdvancedRequester` to use AE2 `IAEStack.writeToNBTGeneric` / `IAEStack.fromNBTGeneric` (supporting Items, Fluids, Essentia, and all AE2 stack types, with backward-compatible fallback).
+- Verified all 365 external bytecode references against 11 runtime JARs (28,386 classes) + live JVM `Int2ObjectOpenHashMap` runtime test.
+
 ## v1.2.0
 - Fixed fluid marking in phantom slots by implementing `IVirtualSlotHolder.receiveSlotStacks` in `ContainerAdvancedRequester` and unwrapping `ItemFluidDrop` / `IAEFluidStack` in `TileAdvancedRequester.updateStack`.
 - Ported `ae2fc` `TileLevelMaintainer.doWork()` dispatch logic 1:1 (CPU machine-job check, duplicate output prevention across all CPUs, generic `getMEMonitor(stackType)` for items/fluids, `isCraftable` via `getCraftingMultiPatterns`, skip level-emitter targets, round-robin `firstRequest` across all 50 slots).

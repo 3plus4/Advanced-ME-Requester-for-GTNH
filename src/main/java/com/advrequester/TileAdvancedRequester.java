@@ -452,7 +452,7 @@ public class TileAdvancedRequester extends AENetworkTile
             c.func_74768_a("Slot", i);
             NBTTagCompound st = new NBTTagCompound();
             c.func_74757_a("IsFluid", e.stack instanceof IAEFluidStack);
-            e.stack.writeToNBT(st);
+            e.stack.writeToNBTGeneric(st);
             c.func_74782_a("Stack", st);
             c.func_74772_a("Qty", e.quantity);
             c.func_74772_a("Batch", e.batchSize);
@@ -481,8 +481,12 @@ public class TileAdvancedRequester extends AENetworkTile
             if (slot < 0 || slot >= REQ_COUNT) continue;
             RequestEntry e = entries[slot];
             NBTTagCompound st = c.func_74775_l("Stack");
-            boolean isFluid = c.func_74767_n("IsFluid");
-            e.stack = isFluid ? AEFluidStack.loadFluidStackFromNBT(st) : AEItemStack.loadItemStackFromNBT(st);
+            IAEStack<?> loaded = IAEStack.fromNBTGeneric(st);
+            if (loaded == null) {
+                boolean isFluid = c.func_74767_n("IsFluid");
+                loaded = isFluid ? AEFluidStack.loadFluidStackFromNBT(st) : AEItemStack.loadItemStackFromNBT(st);
+            }
+            e.stack = loaded;
             e.quantity = c.func_74763_f("Qty");
             e.batchSize = Math.max(1L, c.func_74763_f("Batch"));
             e.enabled = c.func_74767_n("Enabled");
